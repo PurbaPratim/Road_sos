@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rm \"C:\\\\Users\\\\mahan\\\\OneDrive\\\\Documents\\\\Desktop\\\\Projects\\\\IITM hackathon\\\\a.distance\" 2>/dev/null *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(npm uninstall *)",
+      "Bash(node -e \"require\\('./node_modules/expo/package.json'\\)\")",
+      "Bash(node -e \"require\\('./node_modules/expo-router/package.json'\\)\")",
+      "Bash(node -e \"require\\('./node_modules/nativewind/package.json'\\)\")"
+    ]
+  }
+}

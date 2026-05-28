@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 10.0.0"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyBvZhPJbRt8vy73p83wzMkcQdIE9h55UVk",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "roadsos-e915b.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "roadsos-e915b",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "roadsos-e915b.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "915321369461",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:915321369461:web:49e41b9305834923b0993c",
+        "EXPO_PUBLIC_GEMINI_API_KEY": "AIzaSyB3rZqueHiHYZuLjjlxJEvzzpsB32h7CmQ",
+        "EXPO_PUBLIC_API_BASE_URL": "http://localhost:3001/api"
+      }
+    },
+    "production": {
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
