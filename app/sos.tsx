@@ -8,6 +8,7 @@ import {
   useColorScheme,
   ScrollView,
   Alert,
+  Linking,
 } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -15,7 +16,7 @@ import { useSOSStore } from '@/stores/sosStore';
 import { useLocationStore } from '@/stores/locationStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useNetworkStore } from '@/stores/networkStore';
-import { callNumber, shareLocationWhatsApp } from '@/services/smsService';
+import { shareLocationWhatsApp } from '@/services/smsService';
 import { getEmergencyByCountry } from '@/constants/emergencyNumbers';
 import { speakCountdown } from '@/services/voiceService';
 
@@ -55,8 +56,19 @@ export default function SOSScreen() {
     startCountdown(coordinates);
   };
 
-  const handleCallEmergency = (number: string) => {
-    callNumber(number);
+  // ✅ FIXED: proper async call with canOpenURL check
+  const handleCallEmergency = async (number: string) => {
+    const url = `tel:${number}`;
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert('Cannot Call', 'Phone calls are not supported on this device.');
+      }
+    } catch {
+      Alert.alert('Error', `Could not call ${number}. Please dial manually.`);
+    }
   };
 
   return (

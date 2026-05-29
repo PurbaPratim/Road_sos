@@ -1,117 +1,133 @@
-import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import {
-  initializeAuth,
-  getAuth,
-  getReactNativePersistence,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-  User,
-  signInAnonymously,
-  updateProfile,
-  Auth,
-} from 'firebase/auth';
-import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  getDoc,
-  updateDoc,
-  Firestore,
-} from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserProfile } from '../types';
 
-const firebaseConfig = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
-};
+const hasFirebaseConfig = !!(
+  process.env.EXPO_PUBLIC_FIREBASE_API_KEY &&
+  process.env.EXPO_PUBLIC_FIREBASE_API_KEY !== 'your_firebase_api_key_here'
+);
 
-let app: FirebaseApp;
-let db: Firestore;
-let auth: Auth;
+let firebaseModule: any = null;
 
-function getFirebaseApp(): FirebaseApp {
-  if (!app) {
+async function getFirebase() {
+  if (!hasFirebaseConfig) return null;
+  if (firebaseModule) return firebaseModule;
+  try {
+    const { initializeApp, getApps } = await import('firebase/app');
+    const { getFirestore, doc, setDoc, getDoc } = await import('firebase/firestore');
+    const {
+      initializeAuth, getAuth, getReactNativePersistence,
+      signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged, signInAnonymously, updateProfile,
+    } = await import('firebase/auth');
+    const ReactNativeAsyncStorage = await import('@react-native-async-storage/async-storage');
+
+    const firebaseConfig = {
+      apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+      authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+      projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+      storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+      appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+    };
+
     const existingApps = getApps();
-    app = existingApps.length === 0 ? initializeApp(firebaseConfig) : existingApps[0];
-    db = getFirestore(app);
-    // initializeAuth can only be called once; use getAuth if already initialized
+    const app = existingApps.length === 0 ? initializeApp(firebaseConfig) : existingApps[0];
+    const db = getFirestore(app);
+
+    let auth;
     try {
       auth = initializeAuth(app, {
-        persistence: getReactNativePersistence(ReactNativeAsyncStorage),
+        persistence: getReactNativePersistence(ReactNativeAsyncStorage.default),
       });
     } catch {
       auth = getAuth(app);
     }
+
+    firebaseModule = {
+      auth, db, doc, setDoc, getDoc,
+      signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged, signInAnonymously, updateProfile,
+    };
+    return firebaseModule;
+  } catch {
+    return null;
   }
-  return app;
 }
 
-export function getFirebaseAuth(): Auth {
-  getFirebaseApp();
-  return auth;
-}
-
-export function getFirebaseDb(): Firestore {
-  getFirebaseApp();
-  return db;
-}
-
-export async function signIn(email: string, password: string): Promise<User> {
-  const auth = getFirebaseAuth();
-  const result = await signInWithEmailAndPassword(auth, email, password);
+export async function signIn(email: string, password: string) {
+  const fb = await getFirebase();
+  if (!fb) return null;
+  const result = await fb.signInWithEmailAndPassword(fb.auth, email, password);
   return result.user;
 }
 
-export async function signUp(
-  email: string,
-  password: string,
-  name: string
-): Promise<User> {
-  const auth = getFirebaseAuth();
-  const result = await createUserWithEmailAndPassword(auth, email, password);
-  await updateProfile(result.user, { displayName: name });
+export async function signUp(email: string, password: string, name: string) {
+  const fb = await getFirebase();
+  if (!fb) return null;
+  const result = await fb.createUserWithEmailAndPassword(fb.auth, email, password);
+  await fb.updateProfile(result.user, { displayName: name });
   return result.user;
 }
 
-export async function signInAsGuest(): Promise<User> {
-  const auth = getFirebaseAuth();
-  const result = await signInAnonymously(auth);
+export async function signInAsGuest() {
+  const fb = await getFirebase();
+  if (!fb) return null;
+  const result = await fb.signInAnonymously(fb.auth);
   return result.user;
 }
 
-export async function logOut(): Promise<void> {
-  const auth = getFirebaseAuth();
-  await signOut(auth);
+export async function logOut() {
+  const fb = await getFirebase();
+  if (!fb) return;
+  await fb.signOut(fb.auth);
 }
 
-export function onAuthChange(callback: (user: User | null) => void) {
-  const auth = getFirebaseAuth();
-  return onAuthStateChanged(auth, callback);
+export function onAuthChange(callback: (user: any) => void) {
+  getFirebase().then((fb) => {
+    if (!fb) {
+      callback(null);
+      return;
+    }
+    fb.onAuthStateChanged(fb.auth, callback);
+  });
+  return () => {};
 }
 
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
-  const fireDb = getFirebaseDb();
-  await setDoc(doc(fireDb, 'users', profile.uid), profile, { merge: true });
+  await AsyncStorage.setItem(`profile_${profile.uid}`, JSON.stringify(profile));
+  const fb = await getFirebase();
+  if (!fb) return;
+  try {
+    await fb.setDoc(fb.doc(fb.db, 'users', profile.uid), profile, { merge: true });
+  } catch {}
 }
 
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
-  const fireDb = getFirebaseDb();
-  const snap = await getDoc(doc(fireDb, 'users', uid));
-  return snap.exists() ? (snap.data() as UserProfile) : null;
+  const fb = await getFirebase();
+  if (fb) {
+    try {
+      const snap = await fb.getDoc(fb.doc(fb.db, 'users', uid));
+      if (snap.exists()) return snap.data() as UserProfile;
+    } catch {}
+  }
+  try {
+    const raw = await AsyncStorage.getItem(`profile_${uid}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
 
-export async function updateUserProfile(
-  uid: string,
-  data: Partial<UserProfile>
-): Promise<void> {
-  const fireDb = getFirebaseDb();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await updateDoc(doc(fireDb, 'users', uid), data as any);
+export async function updateUserProfile(uid: string, data: Partial<UserProfile>): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(`profile_${uid}`);
+    const existing = raw ? JSON.parse(raw) : {};
+    const updated = { ...existing, ...data };
+    await AsyncStorage.setItem(`profile_${uid}`, JSON.stringify(updated));
+  } catch {}
+  const fb = await getFirebase();
+  if (!fb) return;
+  try {
+    await fb.setDoc(fb.doc(fb.db, 'users', uid), data, { merge: true });
+  } catch {}
 }

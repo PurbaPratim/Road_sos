@@ -8,11 +8,11 @@ import {
   Alert,
   Modal,
   useColorScheme,
+  Linking,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useForm, Controller } from 'react-hook-form';
 import { useAuthStore } from '@/stores/authStore';
-import { callNumber } from '@/services/smsService';
 import { EmergencyContact } from '@/types';
 
 interface ContactForm {
@@ -21,9 +21,25 @@ interface ContactForm {
   relationship: string;
 }
 
+// ✅ FIXED: proper async call with canOpenURL check
+async function makeCall(phone: string) {
+  const url = `tel:${phone}`;
+  try {
+    const supported = await Linking.canOpenURL(url);
+    if (supported) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert('Error', 'Calling is not supported on this device');
+    }
+  } catch {
+    Alert.alert('Error', 'Could not open phone dialer');
+  }
+}
+
 export default function ContactsScreen() {
   const { profile, addEmergencyContact, removeEmergencyContact } = useAuthStore();
   const [showModal, setShowModal] = useState(false);
+  const [isAdding, setIsAdding] = useState(false); // ✅ loading state
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
 
@@ -35,14 +51,30 @@ export default function ContactsScreen() {
   const textSecondary = isDark ? 'text-gray-400' : 'text-gray-500';
 
   const onAddContact = async (data: ContactForm) => {
-    await addEmergencyContact({
-      name: data.name,
-      phone: data.phone,
-      relationship: data.relationship,
-      isPrimary: (profile?.emergencyContacts.length || 0) === 0,
-    });
-    reset();
-    setShowModal(false);
+    // ✅ FIXED: validate phone number
+    const phone = data.phone.trim();
+    if (!/^[0-9+\-\s]{6,15}$/.test(phone)) {
+      Alert.alert('Invalid Number', 'Please enter a valid phone number');
+      return;
+    }
+
+    setIsAdding(true);
+    try {
+      await addEmergencyContact({
+        name: data.name.trim(),
+        phone: phone,
+        relationship: data.relationship.trim(),
+        isPrimary: (profile?.emergencyContacts.length || 0) === 0,
+      });
+      reset();
+      setShowModal(false);
+      Alert.alert('Success', 'Emergency contact added!');
+    } catch (e) {
+      // ✅ FIXED: show error instead of silent fail
+      Alert.alert('Error', 'Could not save contact. Please check your internet connection.');
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   const onDelete = (contact: EmergencyContact) => {
@@ -51,7 +83,17 @@ export default function ContactsScreen() {
       `Remove ${contact.name} from emergency contacts?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => removeEmergencyContact(contact.id) },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeEmergencyContact(contact.id);
+            } catch {
+              Alert.alert('Error', 'Could not remove contact. Try again.');
+            }
+          }
+        },
       ]
     );
   };
@@ -99,9 +141,10 @@ export default function ContactsScreen() {
                 <Text className="text-red-600 font-medium mt-0.5">{item.phone}</Text>
               </View>
               <View className="flex-row gap-2">
+                {/* ✅ FIXED: proper async call */}
                 <TouchableOpacity
                   className="bg-green-100 rounded-full p-2"
-                  onPress={() => callNumber(item.phone)}
+                  onPress={() => makeCall(item.phone)}
                 >
                   <MaterialIcons name="phone" size={18} color="#16A34A" />
                 </TouchableOpacity>
@@ -161,15 +204,21 @@ export default function ContactsScreen() {
                     </View>
                   )}
                 />
-                {errors[field.name] && <Text className="text-red-500 text-sm mt-1">{errors[field.name]?.message}</Text>}
+                {errors[field.name] && (
+                  <Text className="text-red-500 text-sm mt-1">{errors[field.name]?.message}</Text>
+                )}
               </View>
             ))}
 
+            {/* ✅ FIXED: shows loading state while saving */}
             <TouchableOpacity
-              className="bg-red-600 rounded-xl py-4 items-center mt-4"
+              className={`rounded-xl py-4 items-center mt-4 ${isAdding ? 'bg-red-400' : 'bg-red-600'}`}
               onPress={handleSubmit(onAddContact)}
+              disabled={isAdding}
             >
-              <Text className="text-white font-bold text-lg">Add Contact</Text>
+              <Text className="text-white font-bold text-lg">
+                {isAdding ? 'Saving...' : 'Add Contact'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

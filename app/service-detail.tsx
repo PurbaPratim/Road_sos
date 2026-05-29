@@ -12,12 +12,24 @@ export default function ServiceDetailScreen() {
     distance: string;
   }>();
 
-  const handleCall = () => {
-    if (!params.phone) return;
-    Linking.openURL(`tel:${params.phone}`).catch(() =>
-      Alert.alert('Error', 'Could not open phone dialer')
-    );
-  };
+  const handleCall = async () => {
+  const number = params.phone;
+  if (!number) {
+    Alert.alert('Error', 'No phone number available');
+    return;
+  }
+  const url = `tel:${number}`;
+  try {
+    const supported = await Linking.canOpenURL(url);
+    if (supported) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert('Error', 'Calling is not supported on this device');
+    }
+  } catch (e) {
+    Alert.alert('Error', 'Could not open phone dialer');
+  }
+};
 
   const handleNavigate = () => {
     // Use params if lat/lon passed, fallback to address search

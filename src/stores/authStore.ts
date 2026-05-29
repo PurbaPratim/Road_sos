@@ -1,20 +1,11 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserProfile, EmergencyContact } from '../types';
-import {
-  signIn,
-  signUp,
-  signInAsGuest,
-  logOut,
-  onAuthChange,
-  getUserProfile,
-  saveUserProfile,
-  updateUserProfile,
-} from '../services/firebaseService';
-import { User } from 'firebase/auth';
+
+const PROFILE_KEY = 'user_profile';
 
 interface AuthState {
-  user: User | null;
+  user: null;
   profile: UserProfile | null;
   isLoading: boolean;
   isGuest: boolean;
@@ -34,112 +25,102 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   profile: null,
-  isLoading: true,
-  isGuest: false,
+  isLoading: false,
+  isGuest: true,
   error: null,
 
   initialize: () => {
-    const unsubscribe = onAuthChange(async (user) => {
-      if (user) {
-        set({ user, isGuest: user.isAnonymous });
-        try {
-          const profile = await getUserProfile(user.uid);
-          if (profile) {
-            set({ profile, isLoading: false });
-          } else if (!user.isAnonymous) {
-            const newProfile: UserProfile = {
-              uid: user.uid,
-              name: user.displayName || 'User',
-              email: user.email || '',
-              phone: user.phoneNumber || '',
-              emergencyContacts: [],
-            };
-            await saveUserProfile(newProfile);
-            set({ profile: newProfile, isLoading: false });
-          } else {
-            set({
-              profile: {
-                uid: user.uid,
-                name: 'Guest',
-                email: '',
-                phone: '',
-                emergencyContacts: [],
-              },
-              isLoading: false,
-            });
-          }
-        } catch {
-          set({ isLoading: false });
-        }
+    // Load profile from local storage on app start
+    AsyncStorage.getItem(PROFILE_KEY).then((raw) => {
+      if (raw) {
+        const profile = JSON.parse(raw);
+        set({ profile, isLoading: false });
       } else {
-        set({ user: null, profile: null, isGuest: false, isLoading: false });
+        // Create a default guest profile
+        const defaultProfile: UserProfile = {
+          uid: `local_${Date.now()}`,
+          name: 'User',
+          email: '',
+          phone: '',
+          emergencyContacts: [],
+        };
+        AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(defaultProfile));
+        set({ profile: defaultProfile, isLoading: false });
       }
     });
-    return unsubscribe;
+    return () => {};
   },
 
   login: async (email, password) => {
-    set({ isLoading: true, error: null });
-    try {
-      await signIn(email, password);
-    } catch (e) {
-      set({ error: (e as Error).message, isLoading: false });
-      throw e;
+    // Local mode — just update name from email
+    const profile = get().profile;
+    if (profile) {
+      const updated = { ...profile, email };
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+      set({ profile: updated });
     }
   },
 
   register: async (email, password, name) => {
-    set({ isLoading: true, error: null });
-    try {
-      await signUp(email, password, name);
-    } catch (e) {
-      set({ error: (e as Error).message, isLoading: false });
-      throw e;
-    }
+    const newProfile: UserProfile = {
+      uid: `local_${Date.now()}`,
+      name,
+      email,
+      phone: '',
+      emergencyContacts: [],
+    };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(newProfile));
+    set({ profile: newProfile });
   },
 
   loginAsGuest: async () => {
-    set({ isLoading: true, error: null });
-    try {
-      await signInAsGuest();
-    } catch (e) {
-      set({ error: (e as Error).message, isLoading: false });
-      throw e;
+    const profile = get().profile;
+    if (!profile) {
+      const guestProfile: UserProfile = {
+        uid: `guest_${Date.now()}`,
+        name: 'Guest',
+        email: '',
+        phone: '',
+        emergencyContacts: [],
+      };
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(guestProfile));
+      set({ profile: guestProfile, isGuest: true });
     }
   },
 
   logout: async () => {
-    await logOut();
-    await AsyncStorage.removeItem('guest_profile');
-    set({ user: null, profile: null, isGuest: false });
+    await AsyncStorage.removeItem(PROFILE_KEY);
+    set({ user: null, profile: null, isGuest: true });
   },
 
   updateProfile: async (data) => {
-    const { user, profile } = get();
-    if (!user || !profile) return;
+    const profile = get().profile;
+    if (!profile) return;
     const updated = { ...profile, ...data };
-    await updateUserProfile(user.uid, data);
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
     set({ profile: updated });
   },
 
   addEmergencyContact: async (contact) => {
-    const { profile, user } = get();
-    if (!profile || !user) return;
+    const profile = get().profile;
+    if (!profile) return;
     const newContact: EmergencyContact = {
       ...contact,
       id: `ec_${Date.now()}`,
     };
     const contacts = [...profile.emergencyContacts, newContact];
-    await updateUserProfile(user.uid, { emergencyContacts: contacts });
-    set({ profile: { ...profile, emergencyContacts: contacts } });
+    const updated = { ...profile, emergencyContacts: contacts };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    set({ profile: updated });
   },
 
   removeEmergencyContact: async (id) => {
-    const { profile, user } = get();
-    if (!profile || !user) return;
+    const profile = get().profile;
+    if (!profile) return;
     const contacts = profile.emergencyContacts.filter((c) => c.id !== id);
-    await updateUserProfile(user.uid, { emergencyContacts: contacts });
-    set({ profile: { ...profile, emergencyContacts: contacts } });
+    const updated = { ...profile, emergencyContacts: contacts };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    set({ profile: updated });
   },
 
   setError: (error) => set({ error }),
