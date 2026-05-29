@@ -1,6 +1,14 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { FirstAidResponse } from '../types';
 
+export interface PatientContext {
+  name?: string;
+  bloodGroup?: string;
+  allergies?: string;
+  medicalConditions?: string;
+  location?: string;
+}
+
 function getClient(): GoogleGenerativeAI {
   const key = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
   return new GoogleGenerativeAI(key);
@@ -18,12 +26,29 @@ Respond ONLY with valid JSON in this exact format:
 }
 Keep steps SHORT, ACTIONABLE, and PANIC-FRIENDLY. Max 6 immediate steps. Simple language only.`;
 
-export async function getFirstAidGuidance(situation: string): Promise<FirstAidResponse> {
+export async function getFirstAidGuidance(situation: string, context?: PatientContext): Promise<FirstAidResponse> {
   try {
     const genAI = getClient();
     const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
-    const prompt = `${SYSTEM_PROMPT}\n\nRoad accident situation: ${situation}\n\nProvide emergency first-aid guidance as JSON:`;
+    let contextPrompt = '';
+    if (context) {
+      contextPrompt = `
+\nPATIENT PROFILE CONTEXT:
+- Name: ${context.name || 'Unknown'}
+- Blood Group: ${context.bloodGroup || 'Not specified'}
+- Allergies: ${context.allergies || 'None reported'}
+- Medical Conditions: ${context.medicalConditions || 'None reported'}
+- Current Location: ${context.location || 'Unknown'}
+
+CRITICAL CONTEXTUAL INSTRUCTIONS:
+1. If the patient has any ALLERGIES, do NOT suggest administering any substances, medications, or materials that could trigger these allergies.
+2. If the patient has MEDICAL CONDITIONS, tailor the first-aid steps to avoid aggravating their condition.
+3. Keep instructions specific, utilizing their profile details if relevant.
+`;
+    }
+
+    const prompt = `${SYSTEM_PROMPT}${contextPrompt}\n\nRoad accident situation: ${situation}\n\nProvide emergency first-aid guidance as JSON:`;
 
     const result = await model.generateContent(prompt);
     const text = result.response.text();
@@ -36,12 +61,28 @@ export async function getFirstAidGuidance(situation: string): Promise<FirstAidRe
   }
 }
 
-export async function askFirstAidQuestion(question: string): Promise<string> {
+export async function askFirstAidQuestion(question: string, context?: PatientContext): Promise<string> {
   try {
     const genAI = getClient();
     const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
-    const prompt = `You are an emergency first-aid assistant. Give brief, clear, actionable advice for road accident emergencies. Keep response under 100 words.\n\nQuestion: ${question}`;
+    let contextPrompt = '';
+    if (context) {
+      contextPrompt = `
+\nPATIENT PROFILE CONTEXT:
+- Name: ${context.name || 'Unknown'}
+- Blood Group: ${context.bloodGroup || 'Not specified'}
+- Allergies: ${context.allergies || 'None reported'}
+- Medical Conditions: ${context.medicalConditions || 'None reported'}
+- Current Location: ${context.location || 'Unknown'}
+
+CRITICAL CONTEXTUAL INSTRUCTIONS:
+- Tailor your first-aid response based on the patient's medical details and allergies (e.g. do not suggest drugs they are allergic to).
+- Mention that emergency responders are informed of their location/profile if helpful.
+`;
+    }
+
+    const prompt = `You are an emergency first-aid assistant. Give brief, clear, actionable advice for road accident emergencies. Keep response under 100 words.${contextPrompt}\n\nQuestion: ${question}`;
 
     const result = await model.generateContent(prompt);
     return result.response.text();
@@ -113,3 +154,4 @@ function getFallbackFirstAid(situation: string): FirstAidResponse {
     whenToCallAmbulance: 'Call ambulance immediately for any road accident with injuries.',
   };
 }
+
